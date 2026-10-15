@@ -1,0 +1,239 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum RoleUsuario {
+  OPERADOR
+}
+
+enum StatusCiclo {
+  ABERTO
+  FECHADO
+}
+
+enum StatusPedido {
+  LANCADO
+  CANCELADO
+}
+
+enum StatusEntrega {
+  CONFIRMADA
+}
+
+model Usuario {
+  id          String      @id @default(cuid())
+  clerkUserId String      @unique
+  email       String?
+  nome        String?
+  role        RoleUsuario @default(OPERADOR)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+}
+
+model UnidadeMedida {
+  id        String   @id @default(cuid())
+  nome      String
+  sigla     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  conteudosPadrao Conteudo[]     @relation("UnidadePadrao")
+  itensPedido     ItemPedido[]
+  itensEntrega    ItemEntrega[]
+}
+
+model Escola {
+  id          String   @id @default(cuid())
+  nome        String
+  observacao  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  pedidos Pedido[]
+
+  @@index([nome])
+}
+
+model Conteudo {
+  id              String   @id @default(cuid())
+  nome            String   @unique
+  unidadePadraoId String
+  requerPeso      Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  unidadePadrao     UnidadeMedida     @relation("UnidadePadrao", fields: [unidadePadraoId], references: [id])
+  produtores        ProdutorConteudo[]
+  alocacoes         AlocacaoCiclo[]
+  itensPedido       ItemPedido[]
+  itensEntrega      ItemEntrega[]
+  precos            PrecoVigente[]
+
+  @@index([unidadePadraoId])
+}
+
+model Produtor {
+  id        String   @id @default(cuid())
+  nome      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  conteudos    ProdutorConteudo[]
+  alocacoes    AlocacaoCiclo[]
+  itensPedido  ItemPedido[]
+  entregas     Entrega[]
+
+  @@index([nome])
+}
+
+model ProdutorConteudo {
+  id         String   @id @default(cuid())
+  produtorId String
+  conteudoId String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  produtor Produtor @relation(fields: [produtorId], references: [id], onDelete: Cascade)
+  conteudo Conteudo @relation(fields: [conteudoId], references: [id], onDelete: Cascade)
+
+  @@unique([produtorId, conteudoId])
+  @@index([conteudoId])
+}
+
+model Ciclo {
+  id        String      @id @default(cuid())
+  nome      String
+  inicio    DateTime    @db.Date
+  fim       DateTime    @db.Date
+  status    StatusCiclo @default(ABERTO)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  alocacoes AlocacaoCiclo[]
+  pedidos   Pedido[]
+  entregas  Entrega[]
+
+  @@index([status])
+  @@index([inicio, fim])
+}
+
+model AlocacaoCiclo {
+  id         String   @id @default(cuid())
+  cicloId    String
+  conteudoId String
+  produtorId String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  ciclo    Ciclo    @relation(fields: [cicloId], references: [id], onDelete: Cascade)
+  conteudo Conteudo @relation(fields: [conteudoId], references: [id])
+  produtor Produtor @relation(fields: [produtorId], references: [id])
+
+  @@unique([cicloId, conteudoId])
+  @@index([produtorId])
+}
+
+model PrecoVigente {
+  id            String    @id @default(cuid())
+  conteudoId    String
+  valorUnitario Decimal   @db.Decimal(12, 4)
+  vigenteDe     DateTime  @db.Date
+  vigenteAte    DateTime? @db.Date
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  conteudo Conteudo @relation(fields: [conteudoId], references: [id])
+
+  @@index([conteudoId, vigenteDe])
+}
+
+model Pedido {
+  id          String       @id @default(cuid())
+  escolaId    String
+  cicloId     String
+  dataEntrega DateTime?    @db.Date
+  observacao  String?
+  status      StatusPedido @default(LANCADO)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  escola Escola      @relation(fields: [escolaId], references: [id])
+  ciclo  Ciclo       @relation(fields: [cicloId], references: [id])
+  itens  ItemPedido[]
+
+  @@index([cicloId])
+  @@index([escolaId])
+}
+
+model ItemPedido {
+  id               String   @id @default(cuid())
+  pedidoId         String
+  conteudoId       String
+  unidadeMedidaId  String
+  produtorId       String
+  quantidade       Decimal  @db.Decimal(12, 3)
+  requerPeso       Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  pedido        Pedido        @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
+  conteudo      Conteudo      @relation(fields: [conteudoId], references: [id])
+  unidadeMedida UnidadeMedida @relation(fields: [unidadeMedidaId], references: [id])
+  produtor      Produtor      @relation(fields: [produtorId], references: [id])
+
+  @@index([pedidoId])
+  @@index([produtorId, conteudoId])
+}
+
+model Entrega {
+  id         String        @id @default(cuid())
+  produtorId String
+  cicloId    String
+  data       DateTime      @db.Date
+  status     StatusEntrega @default(CONFIRMADA)
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  produtor Produtor      @relation(fields: [produtorId], references: [id])
+  ciclo    Ciclo         @relation(fields: [cicloId], references: [id])
+  itens    ItemEntrega[]
+  recibo   Recibo?
+
+  @@index([produtorId, cicloId])
+  @@index([data])
+}
+
+model ItemEntrega {
+  id               String   @id @default(cuid())
+  entregaId        String
+  conteudoId       String
+  unidadeMedidaId  String
+  quantidade       Decimal  @db.Decimal(12, 3)
+  peso             Decimal? @db.Decimal(12, 3)
+  valorUnitario    Decimal  @db.Decimal(12, 4)
+  valorTotal       Decimal  @db.Decimal(12, 2)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  entrega       Entrega       @relation(fields: [entregaId], references: [id], onDelete: Cascade)
+  conteudo      Conteudo      @relation(fields: [conteudoId], references: [id])
+  unidadeMedida UnidadeMedida @relation(fields: [unidadeMedidaId], references: [id])
+
+  @@index([entregaId])
+  @@index([conteudoId, unidadeMedidaId])
+}
+
+model Recibo {
+  id          String   @id @default(cuid())
+  entregaId   String   @unique
+  totalGeral  Decimal  @db.Decimal(12, 2)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  entrega Entrega @relation(fields: [entregaId], references: [id], onDelete: Cascade)
+}

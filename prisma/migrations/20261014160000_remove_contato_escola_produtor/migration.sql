@@ -1,0 +1,4 @@
+ALTER TABLE "Escola" DROP COLUMN IF EXISTS "email";
+
+ALTER TABLE "Produtor" DROP COLUMN IF EXISTS "telefone";
+ALTER TABLE "Produtor" DROP COLUMN IF EXISTS "email";
