@@ -123,6 +123,7 @@ export async function criarAlocacao(cicloId: string, dto: CreateAlocacao) {
   if (!produtor) {
     throw notFound("Produtor não encontrado");
   }
+  await garantirParUnico(cicloId, dto.conteudoId, dto.produtorId);
   return prisma().alocacaoCiclo.create({
     data: {
       cicloId,
@@ -160,11 +161,31 @@ export async function atualizarAlocacao(
   if (!produtor) {
     throw notFound("Produtor não encontrado");
   }
+  await garantirParUnico(cicloId, dto.conteudoId, dto.produtorId, alocacaoId);
   return prisma().alocacaoCiclo.update({
     where: { id: alocacaoId },
     data: { conteudoId: dto.conteudoId, produtorId: dto.produtorId },
     include: alocacaoInclude,
   });
+}
+
+async function garantirParUnico(
+  cicloId: string,
+  conteudoId: string,
+  produtorId: string,
+  ignorarId?: string,
+) {
+  const existente = await prisma().alocacaoCiclo.findFirst({
+    where: {
+      cicloId,
+      conteudoId,
+      produtorId,
+      ...(ignorarId ? { id: { not: ignorarId } } : {}),
+    },
+  });
+  if (existente) {
+    throw badRequest("Este produto já está alocado a este produtor neste ciclo");
+  }
 }
 
 export async function removerAlocacao(cicloId: string, alocacaoId: string) {

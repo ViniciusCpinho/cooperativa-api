@@ -6,11 +6,19 @@ import type { createEscolaSchema, updateEscolaSchema } from "@/lib/schemas";
 type CreateEscola = z.infer<typeof createEscolaSchema>;
 type UpdateEscola = z.infer<typeof updateEscolaSchema>;
 
+function textoOuNulo(value: string | null | undefined) {
+  const texto = value?.trim();
+  return texto ? texto : null;
+}
+
 export function create(dto: CreateEscola) {
   return prisma().escola.create({
     data: {
       nome: dto.nome.trim(),
-      observacao: dto.observacao?.trim() || null,
+      endereco: textoOuNulo(dto.endereco),
+      telefone: textoOuNulo(dto.telefone),
+      diretor: textoOuNulo(dto.diretor),
+      observacao: textoOuNulo(dto.observacao),
     },
   });
 }
@@ -33,9 +41,10 @@ export async function update(id: string, dto: UpdateEscola) {
     where: { id },
     data: {
       ...(dto.nome !== undefined ? { nome: dto.nome.trim() } : {}),
-      ...(dto.observacao !== undefined
-        ? { observacao: dto.observacao?.trim() || null }
-        : {}),
+      ...(dto.endereco !== undefined ? { endereco: textoOuNulo(dto.endereco) } : {}),
+      ...(dto.telefone !== undefined ? { telefone: textoOuNulo(dto.telefone) } : {}),
+      ...(dto.diretor !== undefined ? { diretor: textoOuNulo(dto.diretor) } : {}),
+      ...(dto.observacao !== undefined ? { observacao: textoOuNulo(dto.observacao) } : {}),
     },
   });
 }

@@ -20,7 +20,7 @@ const pedidoInclude = {
 } as const;
 
 export async function create(dto: CreatePedido) {
-  const { conteudoPorId, alocacaoPorConteudo } = await validarPedido(dto);
+  const { conteudoPorId, produtorPorItem } = await validarPedido(dto);
 
   const pedido = await prisma().pedido.create({
     data: {
@@ -29,7 +29,7 @@ export async function create(dto: CreatePedido) {
       dataEntrega: dto.dataEntrega ? new Date(dto.dataEntrega) : null,
       observacao: dto.observacao?.trim() || null,
       itens: {
-        create: itensComProdutor(dto, conteudoPorId, alocacaoPorConteudo),
+        create: itensComProdutor(dto, conteudoPorId, produtorPorItem),
       },
     },
     include: pedidoInclude,
@@ -47,7 +47,7 @@ export async function update(id: string, dto: CreatePedido) {
     throw badRequest("Só é possível editar um pedido lançado");
   }
 
-  const { conteudoPorId, alocacaoPorConteudo } = await validarPedido(dto);
+  const { conteudoPorId, produtorPorItem } = await validarPedido(dto);
   const pedido = await prisma().$transaction(async (tx) => {
     await tx.itemPedido.deleteMany({ where: { pedidoId: id } });
     return tx.pedido.update({
@@ -58,7 +58,7 @@ export async function update(id: string, dto: CreatePedido) {
         dataEntrega: dto.dataEntrega ? new Date(dto.dataEntrega) : null,
         observacao: dto.observacao?.trim() || null,
         itens: {
-          create: itensComProdutor(dto, conteudoPorId, alocacaoPorConteudo),
+          create: itensComProdutor(dto, conteudoPorId, produtorPorItem),
         },
       },
       include: pedidoInclude,
@@ -226,31 +226,55 @@ async function validarPedido(dto: CreatePedido) {
   }
 
   const conteudoPorId = new Map(conteudos.map((conteudo) => [conteudo.id, conteudo]));
-  const alocacaoPorConteudo = new Map(
-    alocacoes.map((alocacao) => [alocacao.conteudoId, alocacao.produtorId]),
-  );
-
-  for (const conteudoId of conteudoIds) {
-    if (!alocacaoPorConteudo.has(conteudoId)) {
-      const nome = conteudoPorId.get(conteudoId)?.nome ?? "produto";
-      throw badRequest(`O produto "${nome}" não tem produtor alocado neste ciclo`);
-    }
+  const produtoresPorConteudo = new Map<string, string[]>();
+  for (const alocacao of alocacoes) {
+    const atuais = produtoresPorConteudo.get(alocacao.conteudoId) ?? [];
+    atuais.push(alocacao.produtorId);
+    produtoresPorConteudo.set(alocacao.conteudoId, atuais);
   }
 
-  return { conteudoPorId, alocacaoPorConteudo };
+  const produtorPorItem = dto.itens.map((item) =>
+    resolverProdutor(item, conteudoPorId, produtoresPorConteudo),
+  );
+
+  return { conteudoPorId, produtorPorItem };
+}
+
+function resolverProdutor(
+  item: { conteudoId: string; produtorId?: string },
+  conteudoPorId: Map<string, { nome: string }>,
+  produtoresPorConteudo: Map<string, string[]>,
+) {
+  const nome = conteudoPorId.get(item.conteudoId)?.nome ?? "produto";
+  const produtores = produtoresPorConteudo.get(item.conteudoId) ?? [];
+  if (produtores.length === 0) {
+    throw badRequest(`O produto "${nome}" não tem produtor alocado neste ciclo`);
+  }
+  if (!item.produtorId) {
+    if (produtores.length === 1) {
+      return produtores[0];
+    }
+    throw badRequest(
+      `O produto "${nome}" tem mais de um produtor neste ciclo. Escolha o produtor.`,
+    );
+  }
+  if (!produtores.includes(item.produtorId)) {
+    throw badRequest(`O produtor escolhido não entrega o produto "${nome}" neste ciclo`);
+  }
+  return item.produtorId;
 }
 
 function itensComProdutor(
   dto: CreatePedido,
   conteudoPorId: Map<string, { requerPeso: boolean }>,
-  alocacaoPorConteudo: Map<string, string>,
+  produtorPorItem: string[],
 ) {
-  return dto.itens.map((item) => {
+  return dto.itens.map((item, index) => {
     const conteudo = conteudoPorId.get(item.conteudoId)!;
     return {
       conteudoId: item.conteudoId,
       unidadeMedidaId: item.unidadeMedidaId,
-      produtorId: alocacaoPorConteudo.get(item.conteudoId)!,
+      produtorId: produtorPorItem[index]!,
       quantidade: item.quantidade,
       requerPeso: item.requerPeso ?? conteudo.requerPeso,
     };

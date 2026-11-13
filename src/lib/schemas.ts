@@ -21,9 +21,16 @@ export const updateUnidadeSchema = z
   })
   .strict();
 
+const contatoEscola = {
+  endereco: z.string().max(300).nullish(),
+  telefone: z.string().max(30).nullish(),
+  diretor: z.string().max(120).nullish(),
+};
+
 export const createEscolaSchema = z
   .object({
     nome: texto(1, 200),
+    ...contatoEscola,
     observacao: z.string().max(1000).nullish(),
   })
   .strict();
@@ -31,6 +38,9 @@ export const createEscolaSchema = z
 export const updateEscolaSchema = z
   .object({
     nome: texto(1, 200).optional(),
+    endereco: z.string().max(300).nullable().optional(),
+    telefone: z.string().max(30).nullable().optional(),
+    diretor: z.string().max(120).nullable().optional(),
     observacao: z.string().max(1000).nullable().optional(),
   })
   .strict();

@@ -50,6 +50,9 @@ model UnidadeMedida {
 model Escola {
   id          String   @id @default(cuid())
   nome        String
+  endereco    String?
+  telefone    String?
+  diretor     String?
   observacao  String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -134,7 +137,7 @@ model AlocacaoCiclo {
   conteudo Conteudo @relation(fields: [conteudoId], references: [id])
   produtor Produtor @relation(fields: [produtorId], references: [id])
 
-  @@unique([cicloId, conteudoId])
+  @@unique([cicloId, conteudoId, produtorId])
   @@index([produtorId])
 }
 
